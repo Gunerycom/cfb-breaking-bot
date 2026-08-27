@@ -1,11 +1,7 @@
 name: CFBbreaking Tweet Agent
 
 on:
-  schedule:
-    # Every day at 11:36 AM Colombian time (COT = UTC-5 → 16:36 UTC)
-    - cron: '36 16 * * *'
   workflow_dispatch:
-    # Also allows manual trigger from GitHub UI anytime
 
 jobs:
   tweet:
