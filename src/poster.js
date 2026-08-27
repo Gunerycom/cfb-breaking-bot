@@ -57,9 +57,13 @@ async function login(page) {
   await page.goto('https://x.com/i/flow/login', { waitUntil: 'load', timeout: 60000 });
   await page.waitForTimeout(5000);
 
-  // Username step — try multiple selectors
+  // Username step — target input inside modal dialog or with placeholder
   console.log('[poster] Waiting for username field…');
-  const usernameInput = page.locator('input[name="text"], input[autocomplete="username"]').first();
+  const usernameInput = page
+    .locator(
+      '[role="dialog"] input[name="text"], [role="dialog"] input, input[placeholder*="username" i], input[placeholder*="email" i], input[autocomplete="username"], input[name="text"]'
+    )
+    .first();
   try {
     await usernameInput.waitFor({ state: 'visible', timeout: 30000 });
   } catch (e) {
@@ -71,21 +75,39 @@ async function login(page) {
   await page.waitForTimeout(500);
   await usernameInput.fill(username);
   await page.waitForTimeout(1000);
-  await page.keyboard.press('Enter');
+
+  // Click Next/Continue button or press Enter
+  const nextBtn = page
+    .locator('[role="dialog"] button:has-text("Next"), [role="dialog"] button:has-text("Continue"), button:has-text("Next"), button:has-text("Continue")')
+    .first();
+  if (await nextBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await nextBtn.click();
+  } else {
+    await page.keyboard.press('Enter');
+  }
   await page.waitForTimeout(3000);
 
   // Handle "enter phone/username" verification prompt if it appears
-  const extraInput = page.locator('input[data-testid="ocfEnterTextTextInput"]');
+  const extraInput = page
+    .locator('[role="dialog"] input[data-testid="ocfEnterTextTextInput"], [role="dialog"] input[name="text"], input[data-testid="ocfEnterTextTextInput"]')
+    .first();
   if (await extraInput.isVisible({ timeout: 4000 }).catch(() => false)) {
     console.log('[poster] Extra verification step detected, filling…');
     await extraInput.fill(username);
-    await page.keyboard.press('Enter');
+    const extraBtn = page.locator('[role="dialog"] button:has-text("Next"), button:has-text("Next")').first();
+    if (await extraBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await extraBtn.click();
+    } else {
+      await page.keyboard.press('Enter');
+    }
     await page.waitForTimeout(3000);
   }
 
   // Password step
   console.log('[poster] Waiting for password field…');
-  const passwordInput = page.locator('input[name="password"]');
+  const passwordInput = page
+    .locator('[role="dialog"] input[type="password"], [role="dialog"] input[name="password"], input[name="password"], input[type="password"]')
+    .first();
   try {
     await passwordInput.waitFor({ state: 'visible', timeout: 30000 });
   } catch (e) {
@@ -97,7 +119,16 @@ async function login(page) {
   await page.waitForTimeout(500);
   await passwordInput.fill(password);
   await page.waitForTimeout(1000);
-  await page.keyboard.press('Enter');
+
+  // Click Log in button or press Enter
+  const loginBtn = page
+    .locator('[role="dialog"] button:has-text("Log in"), [role="dialog"] button[data-testid="LoginForm_Login_Button"], button:has-text("Log in")')
+    .first();
+  if (await loginBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await loginBtn.click();
+  } else {
+    await page.keyboard.press('Enter');
+  }
 
   // Wait for redirect to home
   try {
