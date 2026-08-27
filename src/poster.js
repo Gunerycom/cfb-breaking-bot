@@ -31,27 +31,31 @@ async function login(page) {
 
   console.log('[poster] Logging into X.com…');
   await page.goto('https://x.com/i/flow/login', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForTimeout(4000);
+
+  // Username step — X.com uses input[name="text"]
+  await page.waitForSelector('input[name="text"]', { timeout: 30000 });
+  await page.fill('input[name="text"]', username);
+  await page.waitForTimeout(1000);
+  await page.keyboard.press('Enter');
   await page.waitForTimeout(3000);
 
-  // Username step
-  await page.waitForSelector('input[autocomplete="username"]', { timeout: 15000 });
-  await page.fill('input[autocomplete="username"]', username);
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(2000);
-
-  // Handle "enter phone/username" prompt if it appears
+  // Handle "enter phone/username" verification prompt if it appears
   const extraInput = page.locator('input[data-testid="ocfEnterTextTextInput"]');
-  if (await extraInput.isVisible({ timeout: 3000 }).catch(() => false)) {
+  if (await extraInput.isVisible({ timeout: 4000 }).catch(() => false)) {
+    console.log('[poster] Extra verification step detected, filling…');
     await extraInput.fill(username);
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(3000);
   }
 
   // Password step
-  await page.waitForSelector('input[name="password"]', { timeout: 15000 });
+  await page.waitForSelector('input[name="password"]', { timeout: 30000 });
   await page.fill('input[name="password"]', password);
+  await page.waitForTimeout(1000);
   await page.keyboard.press('Enter');
-  await page.waitForURL('**/home', { timeout: 20000 });
+  await page.waitForURL('**/home', { timeout: 30000 });
+  await page.waitForTimeout(2000);
 
   console.log('[poster] Logged in successfully.');
 
