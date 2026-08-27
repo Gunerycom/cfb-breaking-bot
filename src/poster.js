@@ -7,19 +7,37 @@ const path = require('path');
 
 const DRY_RUN = process.env.DRY_RUN === 'true';
 const COOKIES_PATH = path.join(__dirname, '..', 'state', 'x_cookies.json');
+const SCREENSHOT_DIR = path.join(__dirname, '..', 'logs');
 
 // ── Browser session ──────────────────────────────────────────────────────────
 
 async function launchBrowser() {
   return await chromium.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    headless: false, // Headed mode — uses xvfb on CI to avoid bot detection
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-blink-features=AutomationControlled',
+      '--disable-infobars',
+      '--window-size=1280,900',
+    ],
   });
 }
 
 /**
+ * Save a debug screenshot on failure.
+ */
+async function debugScreenshot(page, label) {
+  try {
+    if (!fs.existsSync(SCREENSHOT_DIR)) fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+    const file = path.join(SCREENSHOT_DIR, `debug-${label}-${Date.now()}.png`);
+    await page.screenshot({ path: file, fullPage: true });
+    console.log(`[poster] Debug screenshot saved → ${file}`);
+  } catch (_) {}
+}
+
+/**
  * Log into X.com and save cookies for reuse.
- * Only runs if no saved session exists.
  */
 async function login(page) {
   const username = process.env.X_USERNAME;
@@ -30,12 +48,28 @@ async function login(page) {
   }
 
   console.log('[poster] Logging into X.com…');
-  await page.goto('https://x.com/i/flow/login', { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForTimeout(4000);
 
-  // Username step — X.com uses input[name="text"]
-  await page.waitForSelector('input[name="text"]', { timeout: 30000 });
-  await page.fill('input[name="text"]', username);
+  // Remove webdriver flag to avoid detection
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'webdriver', { get: () => false });
+  });
+
+  await page.goto('https://x.com/i/flow/login', { waitUntil: 'load', timeout: 60000 });
+  await page.waitForTimeout(5000);
+
+  // Username step — try multiple selectors
+  console.log('[poster] Waiting for username field…');
+  const usernameInput = page.locator('input[name="text"], input[autocomplete="username"]').first();
+  try {
+    await usernameInput.waitFor({ state: 'visible', timeout: 30000 });
+  } catch (e) {
+    await debugScreenshot(page, 'username-not-found');
+    throw new Error('Username field not found — see debug screenshot. ' + e.message);
+  }
+
+  await usernameInput.click();
+  await page.waitForTimeout(500);
+  await usernameInput.fill(username);
   await page.waitForTimeout(1000);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(3000);
@@ -50,12 +84,29 @@ async function login(page) {
   }
 
   // Password step
-  await page.waitForSelector('input[name="password"]', { timeout: 30000 });
-  await page.fill('input[name="password"]', password);
+  console.log('[poster] Waiting for password field…');
+  const passwordInput = page.locator('input[name="password"]');
+  try {
+    await passwordInput.waitFor({ state: 'visible', timeout: 30000 });
+  } catch (e) {
+    await debugScreenshot(page, 'password-not-found');
+    throw new Error('Password field not found — see debug screenshot. ' + e.message);
+  }
+
+  await passwordInput.click();
+  await page.waitForTimeout(500);
+  await passwordInput.fill(password);
   await page.waitForTimeout(1000);
   await page.keyboard.press('Enter');
-  await page.waitForURL('**/home', { timeout: 30000 });
-  await page.waitForTimeout(2000);
+
+  // Wait for redirect to home
+  try {
+    await page.waitForURL('**/home', { timeout: 30000 });
+  } catch (e) {
+    await debugScreenshot(page, 'login-redirect-failed');
+    throw new Error('Login redirect to /home failed — see debug screenshot. ' + e.message);
+  }
+  await page.waitForTimeout(3000);
 
   console.log('[poster] Logged in successfully.');
 
@@ -69,7 +120,6 @@ async function login(page) {
 
 /**
  * Load saved cookies into the browser context.
- * Returns true if cookies were loaded, false if login required.
  */
 async function loadSession(context) {
   if (!fs.existsSync(COOKIES_PATH)) return false;
@@ -97,7 +147,7 @@ async function postSingle(text, browser, context) {
     // Retry navigation up to 3 times
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        await page.goto('https://x.com/home', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.goto('https://x.com/compose/post', { waitUntil: 'domcontentloaded', timeout: 60000 });
         break;
       } catch (e) {
         if (attempt === 3) throw e;
@@ -105,29 +155,41 @@ async function postSingle(text, browser, context) {
         await page.waitForTimeout(5000);
       }
     }
+    await page.waitForTimeout(3000);
 
     // Check if we're redirected to login (session expired)
     if (page.url().includes('/login') || page.url().includes('/i/flow/login')) {
       console.log('[poster] Session expired, re-logging in…');
       await login(page);
-      await page.goto('https://x.com/home', { waitUntil: 'domcontentloaded' });
+      await page.goto('https://x.com/compose/post', { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.waitForTimeout(3000);
     }
 
     // Click the tweet compose box
     const composeBox = page.locator('[data-testid="tweetTextarea_0"]');
-    await composeBox.waitFor({ timeout: 15000 });
+    try {
+      await composeBox.waitFor({ timeout: 20000 });
+    } catch (e) {
+      await debugScreenshot(page, 'compose-not-found');
+      throw new Error('Compose box not found — see debug screenshot. ' + e.message);
+    }
     await composeBox.click();
     await page.waitForTimeout(500);
 
     // Type the tweet text
     await composeBox.fill(text);
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(1000);
 
     // Click the Post button
-    const postBtn = page.locator('[data-testid="tweetButtonInline"]');
-    await postBtn.waitFor({ timeout: 10000 });
+    const postBtn = page.locator('[data-testid="tweetButton"], [data-testid="tweetButtonInline"]').first();
+    try {
+      await postBtn.waitFor({ timeout: 10000 });
+    } catch (e) {
+      await debugScreenshot(page, 'post-button-not-found');
+      throw new Error('Post button not found — see debug screenshot. ' + e.message);
+    }
     await postBtn.click();
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(4000);
 
     console.log(`[poster] Tweet posted: "${text.slice(0, 60)}…"`);
     return { id: 'posted-' + Date.now() };
@@ -145,8 +207,6 @@ async function postThread(firstText, threadTexts, browser, context) {
 
   for (const text of threadTexts) {
     await sleep(3000);
-    // For thread replies we just post them separately for simplicity
-    // (X doesn't easily support reply-chaining via compose box without more complex automation)
     const reply = await postSingle(text, browser, context);
     ids.push(reply.id);
   }
@@ -180,6 +240,8 @@ async function postAll(approvedTweets) {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
     viewport: { width: 1280, height: 900 },
     extraHTTPHeaders: { 'Accept-Language': 'en-US,en;q=0.9' },
+    locale: 'en-US',
+    timezoneId: 'America/New_York',
   });
 
   // Try to restore saved session; if not, log in fresh
@@ -201,7 +263,6 @@ async function postAll(approvedTweets) {
         ids = [posted.id];
       }
       results.push({ tweet, result: { success: true, ids } });
-      // Space posts out
       if (approvedTweets.indexOf(tweet) < approvedTweets.length - 1) {
         await sleep(5000);
       }

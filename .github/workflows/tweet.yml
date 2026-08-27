@@ -45,7 +45,7 @@ jobs:
           MAX_TWEETS_PER_DAY: 15
           LOOKBACK_HOURS: 24
           TIER2_SPACING_MINUTES: 30
-        run: node run.js
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x900x24" node run.js
 
       - name: Upload run log
         if: always()
