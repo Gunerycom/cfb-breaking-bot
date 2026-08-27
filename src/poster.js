@@ -30,7 +30,8 @@ async function login(page) {
   }
 
   console.log('[poster] Logging into X.com…');
-  await page.goto('https://x.com/i/flow/login', { waitUntil: 'networkidle' });
+  await page.goto('https://x.com/i/flow/login', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForTimeout(3000);
 
   // Username step
   await page.waitForSelector('input[autocomplete="username"]', { timeout: 15000 });
@@ -89,7 +90,17 @@ async function postSingle(text, browser, context) {
 
   const page = await context.newPage();
   try {
-    await page.goto('https://x.com/home', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    // Retry navigation up to 3 times
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await page.goto('https://x.com/home', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        break;
+      } catch (e) {
+        if (attempt === 3) throw e;
+        console.log(`[poster] Navigation attempt ${attempt} failed, retrying…`);
+        await page.waitForTimeout(5000);
+      }
+    }
 
     // Check if we're redirected to login (session expired)
     if (page.url().includes('/login') || page.url().includes('/i/flow/login')) {
@@ -163,6 +174,8 @@ async function postAll(approvedTweets) {
   const context = await browser.newContext({
     userAgent:
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+    viewport: { width: 1280, height: 900 },
+    extraHTTPHeaders: { 'Accept-Language': 'en-US,en;q=0.9' },
   });
 
   // Try to restore saved session; if not, log in fresh
