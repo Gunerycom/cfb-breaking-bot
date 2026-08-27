@@ -1,0 +1,22 @@
+{
+  "name": "cfb-breaking",
+  "version": "1.0.0",
+  "description": "@CFBbreaking autonomous tweet agent",
+  "main": "run.js",
+  "scripts": {
+    "start": "node start.js",
+    "run": "node run.js",
+    "dry": "cross-env DRY_RUN=true node run.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "axios": "^1.7.9",
+    "dotenv": "^16.4.7",
+    "node-cron": "^3.0.3",
+    "playwright": "^1.62.1",
+    "twitter-api-v2": "^1.17.2"
+  }
+}
