@@ -6,7 +6,7 @@ on:
 jobs:
   tweet:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
 
     steps:
       - name: Checkout repo
@@ -21,9 +21,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Playwright Chromium
-        run: npx playwright install chromium --with-deps
-
       - name: Restore daily state (carry over within same day)
         uses: actions/cache@v4
         with:
@@ -37,15 +34,18 @@ jobs:
         id: date
         run: echo "date=$(date +'%Y-%m-%d')" >> $GITHUB_OUTPUT
 
-      - name: Run tweet pipeline
+      - name: Run tweet pipeline via Official Twitter API
         env:
           DRY_RUN: false
-          X_USERNAME: ${{ secrets.X_USERNAME }}
-          X_PASSWORD: ${{ secrets.X_PASSWORD }}
+          TWITTER_API_KEY: ${{ secrets.TWITTER_API_KEY }}
+          TWITTER_API_SECRET: ${{ secrets.TWITTER_API_SECRET }}
+          TWITTER_ACCESS_TOKEN: ${{ secrets.TWITTER_ACCESS_TOKEN }}
+          TWITTER_ACCESS_SECRET: ${{ secrets.TWITTER_ACCESS_SECRET }}
+          TWITTER_BEARER_TOKEN: ${{ secrets.TWITTER_BEARER_TOKEN }}
           MAX_TWEETS_PER_DAY: 15
           LOOKBACK_HOURS: 24
           TIER2_SPACING_MINUTES: 30
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x900x24" node run.js
+        run: node run.js
 
       - name: Upload run log
         if: always()

@@ -1,49 +1,30 @@
-# @CFBbreaking Tweet Agent
+# @CFBbreaking Tweet Agent (Official Twitter API v2)
 
-Autonomous CFB news-to-tweet pipeline for @CFBbreaking.
+Autonomous CFB news-to-tweet pipeline for `@CFBbreaking` using the official Twitter API v2 (`twitter-api-v2`).
 
-## How it works
+## Features
+- Ingests real-time dynamic data from 6 BossInt research agents
+- Automatic deduplication and Tier 1 / 2 / 3 prioritization
+- Casual expert breaking-news formatting (≤280 chars)
+- Post flood control (max 15 tweets/day, spaced Tier 2 posts, Tier 3 daily roundup)
+- Posts directly via Twitter API v2 OAuth 1.0a User Context
 
-Every day at 6am Central, GitHub Actions:
-1. Fetches live data from 6 BossInt CFB research agents
-2. Deduplicates and prioritizes stories (Tier 1/2/3)
-3. Writes tweet copy (≤280 chars, casual expert voice)
-4. Opens a headless browser, logs into @CFBbreaking, posts the tweets
+## GitHub Actions Secrets Setup
 
-## Setup
+Go to your repository → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
 
-### 1. Push to GitHub
-Create a new GitHub repo and push this project to it.
-
-### 2. Add Secrets
-Go to your repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**
-
-Add these two secrets:
-| Name | Value |
+| Secret Name | Value |
 |---|---|
-| `X_USERNAME` | CFBbreaking |
-| `X_PASSWORD` | your X password |
+| `TWITTER_API_KEY` | `4Lcb1SgqZvYaSidwZbbRbCcUQ` |
+| `TWITTER_API_SECRET` | `zxwpTUsoSYrGX64HwilUDZ2rK3A4Lyy7ZdH3EP6wQyGjQuiK1u` |
+| `TWITTER_ACCESS_TOKEN` | `2092842634406400000-00PpCU5BY0c8NHB3Q2yVTnOsvuzXXq` |
+| `TWITTER_ACCESS_SECRET` | `xQDaOaR3nhqf7PBTb3BXz23m7zbnXobgO4Rzj9z0RcsIJ` |
+| `TWITTER_BEARER_TOKEN` | `AAAAAAAAAAAAAAAAAAAAAIkV%2FQEAAAAADaiKliGS8PWRlEBJDxm9ceZbv4w%3DcMTC8roKtbj0AghvUGsRdTprw9lOv8lkhi4R5MXGl0WntFPcWL` |
 
-### 3. Enable Actions
-Go to the **Actions** tab in your repo → click **Enable GitHub Actions**
-
-### 4. Done
-The bot runs automatically every day at 6am Central. You can also trigger it manually from the Actions tab anytime.
-
-## Local run
-```bash
-node run.js        # one-shot
-node start.js      # daily daemon (keep terminal open)
-```
-
-## Files
-- `src/ingest.js` — fetches all 6 BossInt endpoints
-- `src/dedupe.js` — merges duplicate stories
-- `src/prioritize.js` — Tier 1/2/3 classification
-- `src/writer.js` — tweet copy composer
-- `src/floodControl.js` — 15/day cap, spacing rules
-- `src/poster.js` — Playwright browser automation
-- `src/agent.js` — main pipeline orchestrator
-- `run.js` — one-shot entry
-- `start.js` — daily cron daemon
-- `.github/workflows/tweet.yml` — GitHub Actions schedule
+## Running
+- **On GitHub Actions:** Go to **Actions** → **CFBbreaking Tweet Agent** → **Run workflow**
+- **Locally:**
+  ```bash
+  node run.js      # Run pipeline once
+  node start.js    # Run daemon on schedule
+  ```
